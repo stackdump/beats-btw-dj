@@ -100,6 +100,12 @@ under structural rules, rather than editing audio freely.
   Note: a relocation prepared from `nextSwapTick` (16k − 1: a mid-song `mixOut`, `mixIn`, kit
   / palette retargets) plays one tick slot late from then on (the swap slot plays nothing);
   starts on a bar line (sections, `.nextBar`, an outro) don't. The start math counts it.
+- **Channels are auto-mix with a rule** (`Channels.swift`, `ChannelEngine.swift`, docs/CHANNELS.md): a
+  `Channel` is a saved kind of music (genres, instruments, tempo, key, a pool of saved tracks); tuned, it
+  turns auto-mix on and replaces `AutoMix.plan` with `ChannelPlan.plan`. The poke is `DeckAction.tune`
+  (the whole channel and a pool snapshot) / `.channelStep` / `.channelAdd`; the rule is a pure function of
+  (channel id, the playing track's CID, the hand-off counter); the boundary is auto-mix's phrase boundary.
+  See "## Channels" below.
 - **Coordinates vs moves**: beats' `compose()` is the coordinate system and stays
   byte-identical (Origin and boundary, GO-DIVERGENCE.md). dj's moves and rules live in
   `DJMusicality.apply`, the share overrides, the runner and the engine.
@@ -694,6 +700,72 @@ its copy; the two are now independent. Rules inherited from that split:
   sends the clip's FX, `setClipFx` forwards to a deck playing it, any other load drops them. UI: the pad's right-click ▸ FX presets (Off, Warm drive,
   Crunch, Fuzz, Crush, Loud), Settings… ▸ FX, the tile's FX popover; an FX badge when active.
 
+## Channels (docs/CHANNELS.md)
+
+A **channel** is the app mixing one kind of music continuously ("deep trance", "rave + industrial", "bossa on
+nylon guitar and flute"): auto-mix's engine with a different rule for the next track. Built: phases 1-3
+(model, store, poke, generated + pool sources, hand-off hygiene, controller, strip, MCP); phase 4 (the
+producer) is the `dj` agent's and `llm-harness/trackgen`'s, outside this repo's app.
+
+- **Definition and store** (`Channels.swift`): `Channel {id, name, genres, instruments {role: [names]},
+  palette?, tempoMin/Max, key free|fifths|pinned(root, scale), energy flat|rise|arc(tracks), structure,
+  sources {generated, composed, library} weights, layers, pool (a set slug, default the id), cuts}`, kept
+  as `…/dj-vevr-se/channels/<slug>.json` (`$DJ_CHANNELS_DIR`) by `ChannelStore` (`list` is by id: the order
+  the dial walks). `Channel.problems()` names what is wrong (unknown genre / palette / structure, tempo
+  reversed, key root); `save` refuses an invalid one. The app only reads channels: a request in words
+  becomes one through `dj_channel save` (the `dj` agent or a session writes it).
+- **Pokes** (all journaled, replayed): `.tune(channel:pool:)` carries the **whole definition and the pool
+  as it stood** (like `sceneLaunch` carries its clips), so a replay needs neither file; nil = tune away.
+  The first tune is immediate and turns auto-mix on (the performer's bars / every still apply); tuning
+  from one channel to another (`DJEngine.tune`, `.channelStep` = the dial over `DJEngine.channelCatalog`)
+  is *pending* until the playing deck **enters** a phrase boundary and pauses the channel for a phrase
+  (`pauseForDial`); the same id re-tuned (an edited definition) is immediate and keeps what played.
+  Tuning away puts auto-mix back as it was (`ChannelState.autoMixWasOn`). `.channelAdd(entry:)` files a
+  track in the live pool; `dj_channel add` makes it (and writes the set), and `serviceChannelPool`
+  (poll, every 4 s) pokes it for tracks other tools filed in the pool set (`dj_compose load false set …`).
+  Pool picks play a composition by id through `DJEngine.compositionPayload` (the app reads its
+  `CompositionStore`; `SessionPlayer.compositionPayload` / `Journal.replay(compositions:)` for replays).
+- **The rule** (`ChannelPlan.plan`, pure): seeded from (channel id + the playing track's share CID, the
+  hand-off counter) with its own salt. One weighted draw picks the source. *Composed* / *library*: the
+  cheapest unplayed pool entry of that source by `SetPlanner.cost` (energy against the channel's shape,
+  tempo, key) among those that fit: tempo inside the channel's window and reachable on the pitch fader
+  (`Deck.tempoMatch`, 1× ½× 2×) = a blend; unreachable = a **cut** if `cuts`, else not taken; the key rule
+  (`fifths` / pinned) is a hard filter. No fit, or an unreadable composition: **generated**. *Generated*:
+  Wander's seed / instrument / genre moves from the playing spec with `WanderContext.genres` and the
+  voices' options constrained to the channel (a track outside the channel is brought in by a forced genre
+  hop; a raw-nets or hand-built outgoing track starts a fresh pick), then structure, instruments (a role
+  listed is pinned in the spec's `tracks` override), palette, tempo window (`extra["bpm"]`) and key applied;
+  both decks' locks still hold. A channel can play a raw-nets track and walk on from one (the idle reasons
+  no longer say "plays a shared net" while tuned).
+- **Cut** (`AutoMixPlan.cut`): at the phrase-end hand-off bar the incoming deck starts clean (no mix-in
+  rest) at its **own tempo** (no sync, no leader), the crossfader jumps and the outgoing deck stops on that
+  bar line (no mix-out, no tail). It is a drop-out, not a brake: nothing fires a vinyl brake.
+- **State hygiene** (docs/CHANNELS.md §2 "Lessons from live use"; tests `ChannelHygieneTests`): only while
+  a channel is tuned, `tidyOutgoing` runs at the end of every hand-off and `tidyBeforeLoad` before a track
+  loads on the idle deck: `autoMixingOut`, `mixInEndTick`, STEMS and role mutes (a role the performer
+  *disabled* stays disabled), macros, pitch (and the nudge), EQ, filter and the FX unit go back to rest.
+  `Deck.isMixingOut` is false on a stopped / paused deck (the tail project it stopped on still carries its
+  tail). A control the performer moved is theirs: `DJEngine.handsOn` ("B.eqLow", "A.pitch", "A.fx") is
+  filled by `.param`, `.fx*`, `.sync` pokes and the surface's faders / FX / sync (so a replay has it) and
+  cleared per deck when it is tidied; the channel never writes a control in it. While a channel is tuned a
+  fader / pitch / EQ / filter / FX touch (`AutoMixTouch.expression`) pauses it for a phrase; a hand-off in
+  flight is not cancelled by it, and with no channel expression never pauses (unchanged). Reading state
+  moves nothing (`dj_state` / `dj_channel` are reads; tested).
+- **Controller** (`Inpulse 200 MK3` browser section, all `[MIXXX]`, never captured on the unit): with a
+  channel tuned the wheel (`seedStep`) is the dial, the push (`wander`) is mixing on/off, SHIFT + wheel
+  (`wanderPace`) the hand-off length 4/8/16/32, SHIFT + push (`channelSkip`, was unbound) `autoMixNow`.
+  Nothing tuned: seed step / wander / wander pace as before, SHIFT + push does nothing.
+  `SurfaceController` branches on `dj.autoMix.channel.tuned`; the profile JSON comments say so.
+- **UI and MCP**: `ChannelStrip` under AUTO in the mixer foot (name, ◀ ▶, Skip, the next pick line).
+  `dj_channel` (`AppControl+Channel.swift`): list, show, save, delete, tune, status, skip, queue, add.
+  `dj_perform` ops `tune {channel: id|null}` (resolved to the whole definition + pool before the poke),
+  `channelStep {delta}`, `channelAdd` (refused: use `dj_channel add`); `dj_state.channel`
+  (`DJEngine.channelJSON`). Tests inject `AppModel(channels: temporaryChannels())`.
+- Not built: auto-starting a deck from silence on tune (the performer presses play), a brake on a cut,
+  the producer (agent definition, roll checker as a tool, queue depth policy), deck locks applied for
+  `instruments` (they are pinned into each spec instead), Wander layer moves inside a channel hand-off.
+  `handsOn` is not in a checkpoint (a replay from a mid-file checkpoint starts with it empty).
+
 ## Control socket and MCP
 
 - The running app listens on `~/Library/Application Support/DJApp/control.sock` (0600;
@@ -749,6 +821,7 @@ its copy; the two are now independent. Rules inherited from that split:
   `wander` the walk follows the music (on for the incoming deck, off for the outgoing). It is the app's
   clock, not the LLM's: bar-exact timing never depends on an agent polling. (The deeper step — the set
   driving auto-mix's own planner and phrase boundaries — is not built.)
+- **Channels** are a tool too: `dj_channel` (see "## Channels" above) and `dj_perform tune / channelStep`.
 - **The `dj` agent** (`.claude/agents/dj.md`, a Claude Code subagent; `DJAgentDefinitionTests` check its
   tools exist and that it has no shell, write or settings access): plans, pre-rolls, starts and runs a set
   (compose into slots with `load:false`, `sequence`, `start`, `auto` + wander), adapts the not-yet-played
