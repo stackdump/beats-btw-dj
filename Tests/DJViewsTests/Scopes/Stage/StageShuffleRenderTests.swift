@@ -114,6 +114,7 @@ struct StageShuffleLandingRenderTests {
     case .dig:
       // the miner's helmet and the torches are the only yellow on a dark stage
       rig.model.layers.dig.scene.voxels.count > 100 && yellowSeen(px) > 8
+    case .highway: false  // not in the shuffle (`StageVisualizer.real`)
     case .shuffle: false
     }
   }

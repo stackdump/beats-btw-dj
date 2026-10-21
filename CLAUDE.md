@@ -662,6 +662,20 @@ its copy; the two are now independent. Rules inherited from that split:
   Support/dj-vevr-se/voices.json`, instrument → [{name, params, useSynth}]) show as chips after
   their instrument ("laser · short zap"); a chip is the same `voiceTweak` (picking the
   instrument first if needed), so sessions replay without the library.
+- **The Highway Stage visualizer** (`StageVisualizer.highway`, picked in the Stage toolbar, not in the
+  arrow-key / shuffle cycle `real`; `StageHighwayModel` + `StageHighwayChart` in DJCore, `StageHighwayLayer`
+  in DJViews): a Guitar Hero style note highway per net deck (A left, B right, one deck centred). The
+  upcoming notes are the nets' own: `HighwayChart.build` plays the played project once with `NoteLog.capture`
+  (off the frame path, per track serial), sorts each note into kick (a bar across the lanes) / snare / hats /
+  bass / chord / arp / lead lanes (`HighwayChart.role`), drops what dj's rests silence (the timeline's drop
+  gap / kick-out / band stop) and numbers each note's combo (a run breaks after a bar of nothing). Chord, arp
+  and lead are gems whose height follows pitch. Everything is a pure function of (chart, control timeline,
+  the deck's step): notes are struck as the step reaches them, bursts (kick shockwave, snare lightning, hat
+  sparkles, bass ripple, gem rings) are functions of the note's age in steps, the camera pushes on drops and
+  section starts and creeps through a buildup (`StageHighwayModel.push`), STAR POWER fills over the buildup's
+  fuse and lights in the drop (`.star`); `ctx.now` only blinks PAUSE. Per-deck clocks come from
+  `ScopeFeed.deckTrack(_:)`. Tests: `StageHighwayModelTests` (chart, combo, loop unrolling, frame, scene,
+  camera, star), `StageHighwayRenderTests` (pixels; `DJ_SHOT_DIR` for PNGs), `ScopeFeedDeckTrackTests`.
 
 ## Loop FX (after effects per clip)
 

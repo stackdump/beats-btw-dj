@@ -50,6 +50,9 @@ public enum StageVisualizer: String, CaseIterable, Sendable {
   case minecraft
   /// "Dig": a tunnel, mined a block every two bars (`StageDigModel`).
   case dig
+  /// "Highway": a Guitar Hero style note highway per net deck (`StageHighwayModel`). Not in
+  /// `real`: picked from the toolbar, not reached by the arrow keys or the shuffle.
+  case highway
   case shuffle
 
   /// The select's option text.
@@ -61,6 +64,7 @@ public enum StageVisualizer: String, CaseIterable, Sendable {
     case .petal: "Petal"
     case .minecraft: "Blocks"
     case .dig: "Dig"
+    case .highway: "Highway"
     case .shuffle: "🔀 Shuffle"
     }
   }
@@ -69,7 +73,7 @@ public enum StageVisualizer: String, CaseIterable, Sendable {
   /// canvas (`viz-solo`) while one is showing.
   public var isSolo: Bool {
     switch self {
-    case .corona, .sonar, .petal, .minecraft, .dig: true
+    case .corona, .sonar, .petal, .minecraft, .dig, .highway: true
     case .constellation, .shuffle: false
     }
   }

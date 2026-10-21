@@ -121,7 +121,7 @@ public final class StageSoloModel: StageLayerModel {
       corona.rest()
       for fire in fires { petals.fire(PetalKey(deck: fire.deck, netId: fire.netId)) }
       petals.decay(dt: context.dt)
-    case .constellation, .minecraft, .dig, .shuffle:
+    case .constellation, .minecraft, .dig, .highway, .shuffle:
       corona.rest()
     }
   }
@@ -167,7 +167,7 @@ public final class StageSoloModel: StageLayerModel {
           channels: context.panels.map(\.channel),
           keys: context.panels.map { PetalKey(deck: $0.deck, netId: $0.netId) },
           center: context.ringCenter, width: context.width, height: context.height))
-    case .constellation, .minecraft, .dig, .shuffle: .none
+    case .constellation, .minecraft, .dig, .highway, .shuffle: .none
     }
   }
 }

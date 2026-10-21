@@ -71,6 +71,7 @@ struct StageLayerStack: View {
       StageSoloLayer(context: context, model: models.solo)
       StageMinecraftLayer(context: context, model: models.minecraft)
       StageDigLayer(context: context, model: models.dig)
+      StageHighwayLayer(context: context, model: models.highway)
       StageCardLayer(context: context, model: models.card)
     }
   }

@@ -778,22 +778,34 @@ public final class ScopeFeed {
     let previous = leadDeck
     leadDeck = lead?.name
     trackSerial = lead?.serial ?? 0
-    var c = ScopeClock.idle
-    if let lead {
-      let w = lead.deck.wave
-      var tempo = w.tempo
-      if !(tempo.isFinite && tempo > 0) { tempo = lead.deck.effectiveBPM ?? 120 }
-      if !(tempo.isFinite && tempo > 0) { tempo = 120 }
-      c.tempo = tempo
-      c.tickSec = ScopeClock.tickSec(forTempo: tempo)
-      c.tick = w.tick
-      c.tickPhase = w.tickPhase
-      c.macroActive = w.isMacroActive
-      c.transport =
-        w.isScrubbing ? .scrubbing : (w.isPlaying ? .playing : (w.hasEnded ? .ended : .stopped))
-    }
-    clock = c
+    clock = lead.map(clockOf) ?? .idle
     if previous != leadDeck { revision += 1 }
+  }
+
+  /// The net clock of one channel's deck (the lead's is `clock`).
+  private func clockOf(_ ch: Channel) -> ScopeClock {
+    var c = ScopeClock.idle
+    let w = ch.deck.wave
+    var tempo = w.tempo
+    if !(tempo.isFinite && tempo > 0) { tempo = ch.deck.effectiveBPM ?? 120 }
+    if !(tempo.isFinite && tempo > 0) { tempo = 120 }
+    c.tempo = tempo
+    c.tickSec = ScopeClock.tickSec(forTempo: tempo)
+    c.tick = w.tick
+    c.tickPhase = w.tickPhase
+    c.macroActive = w.isMacroActive
+    c.transport =
+      w.isScrubbing ? .scrubbing : (w.isPlaying ? .playing : (w.hasEnded ? .ended : .stopped))
+    return c
+  }
+
+  /// One net deck's own clock, song serial and project (`clock`, `trackSerial` and `leadProject`
+  /// are the lead deck's): what a visualizer that shows both decks side by side reads. Nil for a
+  /// deck the feed does not follow, or one that is not playing a net. The project is nil when it
+  /// is no longer the deck's (see `leadProject`).
+  public func deckTrack(_ name: String) -> (clock: ScopeClock, serial: Int32, project: Project?)? {
+    guard let ch = channels.first(where: { $0.name == name && $0.active }) else { return nil }
+    return (clockOf(ch), ch.serial, ch.project)
   }
 
   /// A deck must be this much louder (weight, gain squared) than the current lead to take over.
