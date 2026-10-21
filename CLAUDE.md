@@ -662,6 +662,20 @@ its copy; the two are now independent. Rules inherited from that split:
   Support/dj-vevr-se/voices.json`, instrument → [{name, params, useSynth}]) show as chips after
   their instrument ("laser · short zap"); a chip is the same `voiceTweak` (picking the
   instrument first if needed), so sessions replay without the library.
+- **The Runner** (Stage visualizer `.runner`, picker "Runner"; not in `StageVisualizer.real`, so
+  arrows and shuffle skip it): a 16-bit side-scroller whose level is the song. `RunnerLevel`
+  (`Scopes/Stage/Layers/StageRunnerLevel.swift`) is a pure function of `NoteLog.capture` +
+  `StageControlTimeline`: 1 step = 8 virtual px, so the hero stands where a note sounds at the
+  instant it sounds. Bass = the ground (height by degree over the key's root, a staircase), melody
+  = ledges (>= 4 steps) and ? blocks by pitch, harmony = pipes, arp = sparkles, hats = coins on
+  his path, kick = a bounce, snare = a brick that shatters, clap = a bug, drum fill = a roll, drop
+  gap = a pit jumped in one arc onto the drop; sections pick zones (buildup storm + rising lava,
+  drop castle + boost + shake, breakdown underwater, bridge sky) and set pieces (loop-de-loop,
+  boss gate, warp pipe, goal flag). `StageRunnerModel` composes a `RunnerScene` in virtual pixels
+  (integer scale of the window, so chunky) from (level, step) only; the lead deck is the hero, the
+  other net deck a ghost on its own clock (`ScopeFeed.playheads()`). `StageRunnerLayer` draws it
+  with unantialiased rects and its own 3x5 pixel font, no assets. Tests: `StageRunnerLevelTests`,
+  `StageRunnerModelTests` (DJCoreTests), `StageRunnerRenderTests` (DJViewsTests, `DJ_SHOT_DIR`).
 
 ## Loop FX (after effects per clip)
 

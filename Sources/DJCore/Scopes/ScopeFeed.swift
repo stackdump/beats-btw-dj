@@ -762,6 +762,31 @@ public final class ScopeFeed {
         channel: Int(f.channel), step: Int(f.tick) - 1, generation: f.generation, flags: f.flags))
   }
 
+  // MARK: playheads
+
+  /// One net deck's own clock and song, whatever deck leads: what a scene that draws the
+  /// non-lead deck too (the Stage's Runner ghost) reads. `serial` is the deck's `trackSerial`.
+  public struct Playhead: Equatable, Sendable {
+    public var name: String
+    public var serial: Int32
+    public var tick: Int
+    public var tickPhase: Double
+    public var tempo: Double
+    public var playing: Bool
+  }
+
+  /// Every active net deck's playhead, in deck order.
+  public func playheads() -> [Playhead] {
+    channels.filter { $0.active }.map { ch in
+      let w = ch.deck.wave
+      var tempo = w.tempo
+      if !(tempo.isFinite && tempo > 0) { tempo = ch.deck.effectiveBPM ?? 120 }
+      return Playhead(
+        name: ch.name, serial: ch.serial, tick: w.tick, tickPhase: w.tickPhase, tempo: tempo,
+        playing: w.isPlaying)
+    }
+  }
+
   // MARK: clock, lead deck, weights
 
   private func refreshComposite() {
