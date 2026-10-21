@@ -2,7 +2,7 @@ BINARY  := dj-vevr-se
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 PORT    ?= 8765
 
-.PHONY: build run test test-go test-web e2e serve devices ports monitor clean \
+.PHONY: build run test test-go test-web test-rollcheck e2e serve devices ports monitor clean \
         swift-build swift-test swift-test-filter swift-shots swift-rt-test swift-rt-test-filter app run-app app-release run-app-release install-app icon djctl \
         mcp-install sampler-sweep soundfonts minecraft fmt lint fixtures-beats fixtures-chrome fixtures-go beats-tables share-url-check groove-templates melody-bigrams listen
 
@@ -26,7 +26,7 @@ ports: build
 monitor: build
 	./$(BINARY) monitor $(MATCH)
 
-test: swift-test swift-rt-test test-go test-web
+test: swift-test swift-rt-test test-go test-web test-rollcheck
 
 # --- Swift (the app) ---------------------------------------------------------
 
@@ -155,6 +155,10 @@ lint:
 
 test-go:
 	go test ./...
+
+# The roll checker (tools/rollcheck): stdlib only, ~0.3 s, no audio.
+test-rollcheck:
+	cd tools/rollcheck && python3 -m unittest -v test_rollcheck
 
 test-web:
 	node --test web/jog/jog.test.mjs web/jog/profile-parity.test.mjs
