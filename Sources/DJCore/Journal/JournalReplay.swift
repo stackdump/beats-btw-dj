@@ -67,7 +67,8 @@ extension Journal {
     _ contents: Contents, toSeq: Int? = nil, endFrame: Int? = nil, render: Bool = false,
     fromStart: Bool = false, playheads: Bool = false,
     samples: @escaping (String) -> SampleBuffer? = { _ in nil },
-    clips: @escaping (String) -> LoopClip? = { _ in nil }
+    clips: @escaping (String) -> LoopClip? = { _ in nil },
+    compositions: ((String) -> JSONValue?)? = nil
   ) throws -> JournalReplayResult {
     guard let head = contents.checkpoint, let first = contents.entries.first else {
       throw JournalError.noCheckpoint
@@ -100,6 +101,7 @@ extension Journal {
     let dj = try DJEngine(
       decks: state.decks.keys.sorted(), offline: true, sampleRate: state.sampleRate)
     dj.deterministic = true
+    dj.compositionPayload = compositions  // a channel's pool picks (saved compositions)
     var paths: [String: String] = [:]
     for e in contents.entries {
       if case .sampleFile(let id, let path) = e.event { paths[id] = path }

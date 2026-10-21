@@ -284,6 +284,10 @@ extension DeckAction {
         + AutoMixSettings(on: on, bars: bars, every: every).label
     case .autoMixNow: return "mix now"
     case .autoMixDefer(let n): return "auto-mix deferred #\(n)"
+    case .tune(let channel, let pool):
+      return channel.map { "tune \($0.id) · \(pool.count) in the pool" } ?? "tune away"
+    case .channelStep(let delta): return "channel dial \(delta > 0 ? "▶" : "◀")"
+    case .channelAdd(let entry): return "channel pool + \(entry.name)"
     case .clipRetune(let id, let voices):
       return "clipRetune \(id.prefix(12))…"
         + voices.sorted { $0.key < $1.key }.map { " ch\($0.key)=\($0.value)" }.joined()

@@ -245,6 +245,8 @@ struct WanderContext: Sendable {
   /// whose tempo the incoming deck's pitch fader can match at the same beat (nil: Wander, no
   /// such limit).
   var mixBPM: Double? = nil
+  /// A channel's genres (`ChannelPlan`): a genre move reaches only these (nil: every genre).
+  var genres: Set<String>? = nil
   /// A raw-nets deck (no `TrackSpec`: `spec` is a placeholder): the walk's draws start from this
   /// (FNV-1a of the raw share's CID), and only the moves that need no spec are taken.
   var rawBase: UInt64? = nil
@@ -637,7 +639,14 @@ public enum Wander {
     let t = BeatsTables.shared
     guard let here = t.genres[c.spec.genre] else { return [] }
     let anchor = c.anchorBPM ?? bpm(of: c.spec)
-    return neighbours(of: c.spec.genre).filter { id in
+    var candidates = neighbours(of: c.spec.genre)
+    if let allowed = c.genres {
+      // a channel's genres are the pool it hops between: its neighbours of this genre first, else
+      // any of them (a channel of far-apart genres still moves)
+      let near = candidates.filter(allowed.contains)
+      candidates = near.isEmpty ? allowed.subtracting([c.spec.genre]).sorted() : near
+    }
+    return candidates.filter { id in
       guard let g = t.genres[id] else { return false }
       if c.locked("structure"), t.family(of: id) != t.family(of: c.spec.genre) { return false }
       if c.locked("tempo"), abs(g.bpm / anchor - 1) > WanderLock.tempoTolerance { return false }
@@ -734,7 +743,7 @@ public enum Wander {
     return (s.layers["tracks"]?.object?.entries ?? []).contains { $0.1["kit"]?.string == kit }
   }
 
-  private static func setInstrument(_ s: inout TrackSpec, _ instrument: String, channel: Int) {
+  static func setInstrument(_ s: inout TrackSpec, _ instrument: String, channel: Int) {
     var all = s.layers["tracks"]?.object ?? JSONObject()
     var entry = all["\(channel)"]?.object ?? JSONObject()
     entry["instrument"] = .string(instrument)

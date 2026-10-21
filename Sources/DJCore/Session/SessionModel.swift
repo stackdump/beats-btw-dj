@@ -267,6 +267,16 @@ public enum DeckAction: Equatable, Sendable {
   /// `handoff`'s incoming track was not composed by its mix-out point, so it moves a phrase
   /// later. A replay (inline composes) never defers by itself; it applies this.
   case autoMixDefer(handoff: Int)
+  /// Tune to a channel, with the pool as it stands, or (nil) away (`DJEngine.tune`). The whole
+  /// value, so a replay needs neither the channel's file nor its set. The first tune turns
+  /// auto-mix on with the channel as its rule; a change of channel takes over at the next phrase
+  /// boundary. Picks and hand-offs are derived (Channels.swift).
+  case tune(channel: Channel?, pool: [ChannelPoolEntry])
+  /// The dial: the next (`delta` > 0) or previous channel the app's store lists
+  /// (`DJEngine.channelStep`), tuned as `tune` is.
+  case channelStep(delta: Int)
+  /// File a saved composition in the tuned channel's pool (`DJEngine.channelAdd`).
+  case channelAdd(entry: ChannelPoolEntry)
 }
 
 public enum SessionEventKind: Equatable, Sendable {
@@ -614,6 +624,13 @@ extension DeckAction {
       return o("autoMix", [("on", .bool(on)), ("bars", .int(bars)), ("every", .int(every))])
     case .autoMixNow: return o("autoMixNow", [])
     case .autoMixDefer(let n): return o("autoMixDefer", [("handoff", .int(n))])
+    case .tune(let channel, let pool):
+      return o(
+        "tune",
+        [("channel", channel?.json ?? .null)]
+          + (pool.isEmpty ? [] : [("pool", .array(pool.map(\.json)))]))
+    case .channelStep(let delta): return o("channelStep", [("delta", .int(delta))])
+    case .channelAdd(let entry): return o("channelAdd", [("entry", entry.json)])
     }
   }
 
@@ -634,6 +651,7 @@ extension DeckAction {
     "lock", "wander", "wanderPace", "wanderLock", "setKit", "setPalette", "clipFx", "loopFxLink",
     "setRoleVoice", "clipImport", "mixOut", "mixIn", "rewind", "focus", "stemMute", "masterFx",
     "clipRetune", "fx", "fxReset", "fxKill", "autoMix", "autoMixNow", "autoMixDefer",
+    "tune", "channelStep", "channelAdd",
   ]
 
   /// Instruments by MIDI channel as JSON: `{"3": "saw"}`, channels in order.
@@ -781,6 +799,17 @@ extension DeckAction {
     case "autoMixDefer":
       guard let n = v["handoff"]?.int else { return nil }
       self = .autoMixDefer(handoff: n)
+    case "tune":
+      // an object is the whole channel; anything else (nil, a name the app has not resolved) tunes away
+      let channel = v["channel"].flatMap { $0.object != nil ? Channel(json: $0) : nil }
+      self = .tune(
+        channel: channel, pool: v["pool"]?.array?.compactMap { ChannelPoolEntry(json: $0) } ?? [])
+    case "channelStep":
+      let d = v["delta"]?.int ?? 1
+      self = .channelStep(delta: d == 0 ? 1 : d)
+    case "channelAdd":
+      guard let e = ChannelPoolEntry(json: v["entry"]) else { return nil }
+      self = .channelAdd(entry: e)
     default: return nil
     }
   }

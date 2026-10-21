@@ -77,6 +77,9 @@ public final class SessionPlayer {
   /// Called after every block `render` plays, with the engine and the frames rendered so far
   /// (tests: to see where a replay parts from the live set it was recorded from).
   var onBlock: ((DJEngine, Int) -> Void)?
+  /// A saved composition's raw-nets envelope by id: what a channel's pool picks play. Without it
+  /// a replay finds every pool pick unreadable and falls back to generated ones.
+  public var compositionPayload: ((String) -> JSONValue?)?
 
   /// `samples` resolves a sample's content id (the demo loop is built in).
   public init(
@@ -93,6 +96,7 @@ public final class SessionPlayer {
       decks: session.decks.keys.sorted(), offline: true, sampleRate: session.sampleRate)
     dj.deterministic = true
     dj.sampleResolver = samples
+    dj.compositionPayload = compositionPayload
     // Every sample the set ever loads must be in hand before the first frame.
     var needed: [String] = []
     for source in session.decks.values {

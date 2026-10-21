@@ -18,7 +18,7 @@ public struct MCPBridge {
     "dj_state": "state", "dj_perform": "perform", "dj_generate": "generate",
     "dj_catalog": "catalog", "dj_load_file": "loadFile", "dj_load_share": "loadShare",
     "dj_compose": "composeRoll", "dj_inspired": "composeRoll", "dj_import": "importScore",
-    "dj_compositions": "compositions", "dj_set": "set",
+    "dj_compositions": "compositions", "dj_set": "set", "dj_channel": "channel",
     "dj_press_pad": "pad",
     "dj_record": "record", "dj_screenshot": "screenshot",
     "dj_audition": "audition", "dj_favorites": "favorites", "dj_copy_deck": "copyDeck",
@@ -124,6 +124,10 @@ public struct MCPBridge {
     .mid today, MusicXML next; only material the user owns or that is public domain / \
     Creative Commons, whose licence the share records). A request to transcribe or reproduce a \
     specific copyrighted song's melody is declined: offer an inspired original instead.
+
+    A channel (dj_channel) is a saved kind of music — "deep trance", "rave + industrial", "bossa on \
+    nylon guitar and flute" — that the app mixes continuously once tuned: you define it (genres, \
+    instruments, tempo, key), the app does the timing.
     """
 
   static let tools: [JSONValue] = [
@@ -146,7 +150,8 @@ public struct MCPBridge {
         + "off|idle|playing|paused|preparing|armed|mixing, playing / incoming deck, handoffs, "
         + "handoffBar and handoffInBars, next {genre, seed, cid, kind seed|instrument|genre|cued, "
         + "move}, fader auto|user, paused / resumesInBars, idle: why it can't act, log of "
-        + "hand-offs newest first), and the "
+        + "hand-offs newest first), channel (the channel tuned: id, name, mixing, pending, "
+        + "pool {set, depth, unplayed, played}, next pick, ready, line; tuned null when none), and the "
         + "app's build (id, version, build = git commit, date).",
       [:]),
     tool(
@@ -279,6 +284,19 @@ public struct MCPBridge {
       the jog) pause it for a phrase, knobs / mutes / macros / FX don't; dj_state.autoMix · \
       autoMixNow {}: hand off at the next phrase boundary at least 4 bars away · \
       autoMixDefer {handoff}: recorded by the app itself when a compose is late; refused here. \
+      tune {channel: <id from dj_channel list>|null}: tune to a channel (null: tune away) — a saved \
+      kind of music (genres, instruments, tempo, key, a pool of saved tracks) that the app mixes \
+      continuously: it turns auto-mix on with the channel as its rule (the bars / every you set \
+      still apply), each hand-off draws a generated track inside the channel or the next fitting \
+      unplayed one from its pool (a pool miss falls back to generated; a pool track the pitch fader \
+      cannot reach is a cut at a phrase end when the channel allows cuts), and both decks come out \
+      of every hand-off at rest (pitch 0, EQ flat, mutes and mix flags cleared) except controls you \
+      moved; tuning from one channel to another waits for the next phrase boundary; a hand on a \
+      fader, pitch, EQ or FX pauses the channel for a phrase; dj_state.channel · \
+      channelStep {delta: 1|-1}: the dial, the next or previous channel in dj_channel list (round \
+      the ends), tuned as above · \
+      channelAdd {entry}: the app's own record of a track filed in the tuned channel's pool; refused \
+      here, use dj_channel add · \
       Deck "L" also takes param volume / mute (1 = muted), \
       and macro (master-chain ids only: the loops' master FX, on the next loop bar) and panic; \
       loopFxLink {on}: a master macro on deck A / B fires on the loops too (dj_state.loops.masterFx).
@@ -608,6 +626,34 @@ public struct MCPBridge {
         "deck": prop("string", "start: A (default) or B"),
         "play": prop("boolean", "start: also start the deck"),
         "wait": prop("boolean", "mix: wait for the hand-off to finish"),
+      ]),
+    tool(
+      "dj_channel",
+      """
+      Channels: a named, saved kind of music that the app mixes continuously, the way a radio plays a \
+      station (kept in ~/Library/Application Support/dj-vevr-se/channels/). A channel is \
+      {id, name, genres [generator genre ids it hops between], instruments {role: [allowed \
+      instruments]} (one entry = locked), palette?, tempo {min, max}, key free|fifths|{root, scale}, \
+      energy flat|rise|{arc: tracks}, structure [ids], sources {generated, composed, library} (weights), \
+      pool (the set its saved tracks live in; default the id), cuts (a pool track the pitch fader \
+      cannot reach may come in as a cut at a phrase end)}. Translate a request in words into one: \
+      "any trance and psytrance on supersaws, fast" → genres [trance, …], instruments {melody: \
+      [supersaw]}, tempo {min 138, max 150}. Actions: list (default), show {id}, save {definition} \
+      (validated; the reply names what is wrong), delete {id}, tune {id} (turns auto-mix on with the \
+      channel as its rule; id omitted or off true: tune away) — same as dj_perform tune —, status \
+      (what is tuned, the next pick, the pool's depth), skip (hand off to the next pick at the next \
+      phrase boundary at least 4 bars away), queue {id?} (the pool's unplayed tracks, with how each \
+      fits the playing one), add {id?, composition} (file a saved composition under a channel: it joins \
+      the pool set, and the tuned channel's pool at once). Fill a pool with dj_compose / dj_inspired / \
+      dj_import load false, then add. The app never calls a model: tracks come from the generator, \
+      the pool, or you.
+      """,
+      [
+        "action": prop("string", "list (default) | show | save | delete | tune | status | skip | queue | add"),
+        "id": prop("string", "A channel's id (or a unique part of its id or name)"),
+        "definition": prop("object", "save: the channel (see above)"),
+        "composition": prop("string", "add: a saved composition's id (dj_compositions), or a unique part of it"),
+        "off": prop("boolean", "tune: tune away"),
       ]),
     tool(
       "dj_favorites",

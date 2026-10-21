@@ -258,8 +258,12 @@ extension Deck {
     return rest
   }
 
-  /// A mix-out tail plays on the sounding project (it stops on its bar line).
-  public var isMixingOut: Bool { mode == .net && wave.tailEndTick != nil }
+  /// A mix-out tail plays on the sounding project (it stops on its bar line). A deck the tail has
+  /// stopped, or that is paused, is not mixing out: the stopped project keeps its tail, and a
+  /// flag that outlived the hand-off read as "mixing out" on the idle deck.
+  public var isMixingOut: Bool {
+    mode == .net && wave.tailEndTick != nil && wave.isPlaying && !wave.hasEnded
+  }
 
   /// A mix-in's rest is still to come or playing.
   public var isMixingIn: Bool {

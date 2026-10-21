@@ -156,7 +156,7 @@ struct MCPBridgeTests {
       "wanderPace": #""bars":8"#, "wanderLock": #""dimension":"tempo""#,
       "setRoleVoice": #""role":"bass""#, "clipImport": #""id":"x""#,
       "masterFx": #""key":"lp-freq""#, "fx": #""param":"filter","value":0.5"#,
-      "autoMixDefer": #""handoff":0"#,
+      "autoMixDefer": #""handoff":0"#, "channelAdd": #""entry":{"id":"x"}"#,
     ]
     #expect(Set(DeckAction.jsonOps).count == DeckAction.jsonOps.count)
     for op in DeckAction.jsonOps where op != "load" {

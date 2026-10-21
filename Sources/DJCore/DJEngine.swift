@@ -96,6 +96,15 @@ public final class DJEngine {
   public var autoMixCrossfadeOnly = false
   /// Tests: a live compose that has not landed by the mix-out point (`aDeferIsRecordedAndReplayed`).
   var autoMixComposeStalls = false
+  /// The channels the dial walks, with their pools (the app lists its store; `channelStep`).
+  public var channelCatalog: (() -> [ChannelTuning])?
+  /// A saved composition's raw-nets envelope by its `CompositionStore` id: what a channel's pool
+  /// pick plays (the app reads its store; tests inject).
+  public var compositionPayload: ((String) -> JSONValue?)?
+  /// Controls the performer moved since their deck's last hand-off ("A.pitch", "B.eqLow",
+  /// "A.fx"): a channel never writes one (`ChannelEngine.swift`). Set by every poke and
+  /// controller touch, so a replay has it too; cleared per deck when the channel tidies it.
+  var handsOn: Set<String> = []
 
   /// 0 = all A, 1 = all B, constant-power curve. Only decks "A" and "B" are faded.
   public var crossfader = 0.5 { didSet { applyGains() } }

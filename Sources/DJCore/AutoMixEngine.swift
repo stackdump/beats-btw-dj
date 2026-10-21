@@ -32,6 +32,9 @@ extension DeckAction {
       .follow(let d, _), .rewind(let d), .setKit(let d, _), .setPalette(let d, _),
       .setRoleVoice(let d, _, _), .mixOut(let d, _), .mixIn(let d, _):
       (d, .steer)
+    // a hand on a fader, knob or the FX unit: only a tuned channel reads it (`noteAutoMixTouch`)
+    case .param(let d, let name, _) where name != "mute" && name != "autoGain": (d, .expression)
+    case .fx(let d, _, _), .fxReset(let d, _), .fxKill(let d, _, _): (d, .expression)
     default: nil
     }
   }
@@ -102,10 +105,17 @@ extension DJEngine {
   /// replay's actions) and the controllers' handlers (recorded MIDI, replayed through the
   /// router), never by auto-mix's own moves.
   func noteAutoMixTouch(_ deck: String?, _ kind: AutoMixTouch) {
-    guard autoMix.settings.on, kind != .expression else { return }
+    guard autoMix.settings.on else { return }
     // only decks A and B; with nothing playing yet there is nothing to pause (the first play
     // starts the set)
     if let deck, deck != "A" && deck != "B" { return }
+    if kind == .expression {
+      // playing the mix never pauses auto-mix, but a hand on a fader, pitch, EQ or FX while a
+      // channel is tuned means "hands on": its moves wait a phrase (a hand-off in flight goes on)
+      guard autoMix.channel.tuned != nil, autoMix.run == nil, autoMix.playing != nil else { return }
+      pauseAutoMix()
+      return
+    }
     if let run = autoMix.run {
       if !run.mixOutLoaded {
         // before the point of no return (the mix-out, a bar before the hand-off): a load on
@@ -130,7 +140,7 @@ extension DJEngine {
     pauseAutoMix()
   }
 
-  private func pauseAutoMix() {
+  func pauseAutoMix() {
     autoMix.paused = true
     autoMix.quietBars = 0
     autoMix.handoffBar = nil
@@ -187,6 +197,7 @@ extension DJEngine {
     }
     let on = [a, b].filter(\.playing)
     if on.isEmpty {
+      applyPendingTune(deck: nil, bar: nil, entering: false)
       autoMix.playing = nil
       autoMix.lastBar = nil
       autoMix.startBar = nil
@@ -215,6 +226,7 @@ extension DJEngine {
     let newBar = autoMix.lastBar != nil && bar != autoMix.lastBar
     autoMix.lastBar = bar
     if autoMix.startBar == nil { autoMix.startBar = bar }
+    applyPendingTune(deck: out, bar: bar, entering: newBar)
     if autoMix.paused {
       if newBar { autoMix.quietBars += 1 }
       guard autoMix.quietBars >= AutoMix.quietBars else {
@@ -234,15 +246,22 @@ extension DJEngine {
         return setAutoMixIdle(
           "\(inc.name) holds a sample: cue a net there or turn auto-mix off")
       }
-      guard out.mode == .net, out.currentSpec != nil, let c = autoMixContext(out: out, inc: inc)
-      else {
-        return setAutoMixIdle(
-          out.mode == .sample
-            ? "\(out.name) plays a sample: cue the next deck by hand"
-            : "\(out.name) plays a shared net: cue the next deck by hand")
-      }
-      guard AutoMix.canDraw(c) else {
-        return setAutoMixIdle("every move is locked: cue the next deck by hand")
+      if autoMix.channel.tuned != nil {
+        // a channel draws from a raw-nets track too (a fresh pick), and from the pool
+        guard out.mode == .net else {
+          return setAutoMixIdle("\(out.name) plays a sample: cue the next deck by hand")
+        }
+      } else {
+        guard out.mode == .net, out.currentSpec != nil, let c = autoMixContext(out: out, inc: inc)
+        else {
+          return setAutoMixIdle(
+            out.mode == .sample
+              ? "\(out.name) plays a sample: cue the next deck by hand"
+              : "\(out.name) plays a shared net: cue the next deck by hand")
+        }
+        guard AutoMix.canDraw(c) else {
+          return setAutoMixIdle("every move is locked: cue the next deck by hand")
+        }
       }
     }
     autoMix.idle = nil
@@ -321,6 +340,12 @@ extension DJEngine {
       plan = AutoMixPlan(
         n: autoMix.handoffs, spec: inc.currentSpec, kind: "cued", detail: "cued: \(inc.title)",
         from: nil)
+    } else if autoMix.channel.tuned != nil {
+      guard let p = channelPlan(out: out, inc: inc) else {
+        return setAutoMixIdle("every move is locked: cue the next deck by hand")
+      }
+      plan = p
+      if let id = p.composition { autoMix.channel.played.append(id) }
     } else {
       guard let c = autoMixContext(out: out, inc: inc) else { return }
       let from = BeatsCID.shareCID(c.spec.payload)
@@ -357,31 +382,48 @@ extension DJEngine {
     run.incomingReady = reuse
     autoMix.run = run
     if !reuse { loadIncoming(inc, run) }
-    if !deterministic, run.outIsNet { requestMixOutAhead(out, run) }
+    if !deterministic, run.outIsNet, !plan.cut { requestMixOutAhead(out, run) }
   }
 
   /// Put the incoming track on the idle deck, stopped, at tick 0, its melodic lanes resting for
   /// the hand-off's bars: one prepare (`WaveOptions.extraRest`). Inline in `deterministic`
   /// replay, else off the main thread.
   private func loadIncoming(_ inc: Deck, _ run: AutoMixRun) {
-    let rest = RestSchedule.mixIn(fromTick: 0, bars: autoMixCrossfadeOnly ? 0 : run.bars)
+    // a channel hands over a deck in a known state: nothing the last track left is carried in
+    tidyBeforeLoad(inc)
+    let rest = RestSchedule.mixIn(
+      fromTick: 0, bars: autoMixCrossfadeOnly || run.plan.cut ? 0 : run.bars)
     inc.generation += 1
     let mine = inc.generation
     let n = run.plan.n
     let ref = AutoMixEngineRef(engine: self, deck: inc)
-    if !run.plan.cued, let spec = run.plan.spec {
+    // a generated pick (a spec) or a channel's pool pick (a saved composition's raw nets)
+    var source: DeckSourceDescriptor?
+    if !run.plan.cued {
+      if let spec = run.plan.spec {
+        source = .net(spec)
+      } else if let id = run.plan.composition, let payload = compositionPayload?(id) {
+        source = .rawNets(payload: payload)
+      }
+    }
+    if let source {
       var opts = inc.waveOptions
       opts.extraRest = rest
       let sr = inc.wave.sampleRate
       if deterministic {
-        inc.loadNet(PreparedTrack(spec: spec, sampleRate: sr, opts: opts))
-        return incomingLoaded(inc, n: n, mine: mine, rest: rest)
+        if let t = PreparedTrack(source: source, sampleRate: sr, opts: opts) {
+          inc.loadNet(t)
+          incomingLoaded(inc, n: n, mine: mine, rest: rest)
+        }
+        return
       }
       let o = OptionsBox(opts: opts)
       let stalls = autoMixComposeStalls
       autoMixComposeStalls = false  // one compose only
       Task.detached(priority: .userInitiated) {
-        let track = PreparedTrack(spec: spec, sampleRate: sr, opts: o.opts)
+        guard let track = PreparedTrack(source: source, sampleRate: sr, opts: o.opts) else {
+          return
+        }
         await MainActor.run {
           guard !stalls, let dj = ref.engine, let d = ref.deck, dj.incomingWanted(d, n: n, mine: mine)
           else { return }
@@ -453,7 +495,7 @@ extension DJEngine {
         deferAutoMix(handoff: run.plan.n)
         return
       }
-      if run.outIsNet && !autoMixCrossfadeOnly {
+      if run.outIsNet && !autoMixCrossfadeOnly && !run.plan.cut {
         let point = loadMixOut(out, run)
         run.mixOutTick = point.tick
         run.outHandoffTick = point.tail.fromTick
@@ -485,6 +527,11 @@ extension DJEngine {
     }
     // the incoming deck's clock: tick 0 lands on the hand-off bar
     guard inc.wave.tick > 0 || !inc.playing else { return }
+    // a cut: the outgoing deck drops out on the bar line the incoming one began on, no fade
+    if run.plan.cut, inc.playing {
+      autoMix.run = run
+      return finishRun(out: out, inc: inc, run)
+    }
     let k = inc.wave.tick > 0 ? min(run.bars, (inc.wave.tick - 1) / 16) : 0
     if !run.corrected { correctStart(out: out, inc: inc, &run) }
     if run.c0 == nil {
@@ -574,14 +621,20 @@ extension DJEngine {
   /// hand-off), playing, its first tick held back `frames` samples from the next block.
   private func startIncoming(_ inc: Deck, out: Deck, _ run: inout AutoMixRun, aligning frames: Double) {
     run.prevLeader = inc.leader?.name
-    let r = inc.sync(to: out, align: .tempoOnly)
-    run.mult = r?.multiplier ?? 1
-    inc.setPlaying(true)
+    if run.plan.cut {
+      // a cut keeps the incoming track's own tempo: nothing to match, nothing to follow
+      run.mult = 1
+      inc.setPlaying(true)
+    } else {
+      let r = inc.sync(to: out, align: .tempoOnly)
+      run.mult = r?.multiplier ?? 1
+      inc.setPlaying(true)
+    }
     if frames >= 1, let bpm = inc.effectiveBPM {
       let spt = sampleRate * 60 / (bpm * 4)
       inc.wave.align(ticks: -(frames - 0.5) / spt)
     }
-    inc.leader = out
+    if !run.plan.cut { inc.leader = out }
     run.armed = true
   }
 
@@ -619,6 +672,7 @@ extension DJEngine {
       n: run.plan.n, from: run.out, to: run.inc, bar: run.handoffBar, kind: run.plan.kind,
       move: run.plan.detail, spec: run.plan.spec ?? inc.currentSpec)
     endRun(log: false)
+    tidyOutgoing(out)
     autoMix.log.append(entry)
     if autoMix.log.count > AutoMixState.logLimit {
       autoMix.log.removeFirst(autoMix.log.count - AutoMixState.logLimit)
@@ -716,7 +770,9 @@ extension DJEngine {
         + "(\(max(1, AutoMix.quietBars - s.quietBars)) to go)"
     }
     if let run = s.run {
-      let what = run.plan.spec.map { "\($0.genre) · seed \(Wander.seedText($0.seed))" } ?? "cued"
+      let what =
+        run.plan.spec.map { "\($0.genre) · seed \(Wander.seedText($0.seed))" }
+        ?? (run.plan.composition != nil ? run.plan.detail : "cued")
       switch s.phase {
       case .mixing:
         let bar = (decks[run.inc].map { max(1, ($0.wave.tick - 1) / 16 + 1) }) ?? 1
@@ -727,7 +783,8 @@ extension DJEngine {
         let left =
           (decks[run.out].flatMap(autoMixBar)).map { " · in \(max(0, run.handoffBar - $0)) bars" }
           ?? ""
-        return "\(run.inc): \(what) (\(run.plan.kind)) · \(ready)\(left)"
+        let cut = run.plan.cut ? " · cut" : ""
+        return "\(run.inc): \(what) (\(run.plan.kind)\(cut)) · \(ready)\(left)"
       }
     }
     if let p = s.playing, let h = s.handoffBar, let d = decks[p], let bar = autoMixBar(d) {

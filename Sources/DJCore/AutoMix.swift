@@ -77,6 +77,13 @@ public struct AutoMixPlan: Equatable, Sendable {
   public var detail: String
   /// The outgoing configuration's share CID it was drawn from (nil for a cue).
   public var from: String?
+  /// A channel's pool pick (`ChannelPlan`): the saved composition the incoming deck plays
+  /// (`spec` is nil; the track is a raw-nets share).
+  public var composition: String?
+  /// A phrase-end cut instead of a blend (`ChannelPlan`): the incoming tempo is not reachable on
+  /// the pitch fader, so the outgoing deck drops out on the hand-off bar line and the incoming
+  /// starts clean at its own tempo.
+  public var cut = false
 
   public var cued: Bool { kind == "cued" }
 
@@ -91,15 +98,22 @@ public struct AutoMixPlan: Equatable, Sendable {
       o["spec"] = DeckSourceDescriptor.net(spec).json
     }
     if let from { o["from"] = .string(from) }
+    if let composition { o["composition"] = .string(composition) }
+    if cut { o["cut"] = .bool(true) }
     return .object(o)
   }
 
-  init(n: Int, spec: TrackSpec?, kind: String, detail: String, from: String?) {
+  init(
+    n: Int, spec: TrackSpec?, kind: String, detail: String, from: String?,
+    composition: String? = nil, cut: Bool = false
+  ) {
     self.n = n
     self.spec = spec
     self.kind = kind
     self.detail = detail
     self.from = from
+    self.composition = composition
+    self.cut = cut
   }
 
   init?(json v: JSONValue?) {
@@ -107,7 +121,8 @@ public struct AutoMixPlan: Equatable, Sendable {
     var spec: TrackSpec?
     if case .net(let s)? = v["spec"].flatMap(DeckSourceDescriptor.init(json:)) { spec = s }
     self.init(
-      n: n, spec: spec, kind: kind, detail: v["move"]?.string ?? "", from: v["from"]?.string)
+      n: n, spec: spec, kind: kind, detail: v["move"]?.string ?? "", from: v["from"]?.string,
+      composition: v["composition"]?.string, cut: v["cut"]?.bool ?? false)
   }
 }
 
@@ -258,6 +273,8 @@ public struct AutoMixState: Equatable, Sendable {
   var kept: AutoMixPlan?
   var run: AutoMixRun?
   public internal(set) var log: [AutoMixHandoff] = []
+  /// The channel tuned, if any (Channels.swift): the rule that draws the next track.
+  public internal(set) var channel = ChannelState()
 
   public init() {}
 
@@ -270,15 +287,16 @@ public struct AutoMixState: Equatable, Sendable {
 
   /// The session's starting value (`Session.mixer.autoMix`): settings and counter.
   var sessionJSON: JSONValue {
-    .object(
-      JSONObject([
-        ("on", .bool(settings.on)), ("bars", .int(settings.bars)), ("every", .int(settings.every)),
-        ("handoffs", .int(handoffs)),
-      ]))
+    var o = JSONObject([
+      ("on", .bool(settings.on)), ("bars", .int(settings.bars)), ("every", .int(settings.every)),
+      ("handoffs", .int(handoffs)),
+    ])
+    if !channel.isDefault { o["channel"] = channel.json }
+    return .object(o)
   }
 
   /// A session leaves it out when it is the default (older sessions keep their text and CID).
-  var isSessionDefault: Bool { settings.isDefault && handoffs == 0 }
+  var isSessionDefault: Bool { settings.isDefault && handoffs == 0 && channel.isDefault }
 
   /// A journal checkpoint's value: the session's, plus a hand-off in flight and the countdown.
   var checkpointJSON: JSONValue {
@@ -296,21 +314,24 @@ public struct AutoMixState: Equatable, Sendable {
     return .object(o)
   }
 
-  /// A session's starting value: settings and counter only.
-  init(settings: AutoMixSettings, handoffs: Int) {
+  /// A session's starting value: settings, counter and the channel tuned.
+  init(settings: AutoMixSettings, handoffs: Int, channel: ChannelState = ChannelState()) {
     self.init()
     self.settings = settings
     self.handoffs = max(0, handoffs)
+    self.channel = channel
   }
 
   /// A session's `mixer.autoMix` read back (missing: the default).
   init(start v: JSONValue?) {
     let full = AutoMixState(json: v)
-    self.init(settings: full.settings, handoffs: full.handoffs)
+    self.init(settings: full.settings, handoffs: full.handoffs, channel: full.channel)
   }
 
   /// The part a session starts from (`Session.autoMix`).
-  var start: AutoMixState { AutoMixState(settings: settings, handoffs: handoffs) }
+  var start: AutoMixState {
+    AutoMixState(settings: settings, handoffs: handoffs, channel: channel)
+  }
 
   /// Read either form back (unknown or missing fields: the defaults).
   init(json v: JSONValue?) {
@@ -328,6 +349,7 @@ public struct AutoMixState: Equatable, Sendable {
     cued = v["cued"]?.string
     kept = AutoMixPlan(json: v["kept"])
     run = AutoMixRun(json: v["run"])
+    channel = ChannelState(json: v["channel"])
   }
 }
 

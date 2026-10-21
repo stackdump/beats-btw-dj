@@ -83,6 +83,7 @@ public enum ConsoleParser {
   /// first arguments are usually obvious. A word past the list is an error.
   static let positional: [String: [String]] = [
     "dj_set": ["action", "set"], "dj_compositions": ["action", "id"],
+    "dj_channel": ["action", "id"],
     "dj_favorites": ["action"], "dj_journal": ["action"], "dj_loops": ["action"],
     "dj_notes": ["action"], "dj_view": ["action"], "dj_settings": ["action"],
     "dj_variations": ["action"], "dj_record": ["on"], "dj_palettes": ["deck"],

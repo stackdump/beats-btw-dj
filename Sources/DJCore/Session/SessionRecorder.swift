@@ -202,6 +202,7 @@ extension DJEngine {
       }
     case .param(let n, let name, let v):
       owners["\(n).\(name)"] = "ui"
+      noteHandsOn("\(n).\(name)")
       guard let d = deck(n) else { break }
       switch name {
       case "volume": d.volume = v
@@ -260,6 +261,7 @@ extension DJEngine {
     case .panic(let n): deck(n)?.panic()
     case .stinger(let n, let k): deck(n)?.stinger(k)
     case .sync(let n, let align):
+      noteHandsOn("\(n).pitch")
       if let d = deck(n),
         let other = decks.values.sorted(by: { $0.name < $1.name }).first(where: { $0 !== d })
       {
@@ -332,10 +334,13 @@ extension DJEngine {
     case .masterFx(let n, let key, let value):
       if let d = deck(n), let k = MasterFxKey(id: key) { d.setMasterFx(k, k.sliderValue(value)) }
     case .fx(let n, let param, let value):
+      noteHandsOn("\(n).fx")
       if let d = deck(n), let p = FxParam(id: param) { d.setFx(p, value) }
     case .fxReset(let n, let onBeat):
+      noteHandsOn("\(n).fx")
       if let d = deck(n) { d.resetFx(atFrame: onBeat ? fxBeatFrame(d) : 0) }
     case .fxKill(let n, let on, let onBeat):
+      noteHandsOn("\(n).fx")
       if let d = deck(n) { d.killFx(on, atFrame: onBeat ? fxBeatFrame(d) : 0) }
     case .clipImport(let id, let title, let bpm, let beats, let provenance):
       if let b = buffer ?? sampleLibrary[id] ?? sampleResolver?(id) {
@@ -346,6 +351,9 @@ extension DJEngine {
     case .autoMix(let on, let bars, let every): setAutoMix(on: on, bars: bars, every: every)
     case .autoMixNow: autoMixNow()
     case .autoMixDefer(let n): deferAutoMix(handoff: n)
+    case .tune(let channel, let pool): tune(channel, pool: pool)
+    case .channelStep(let delta): channelStep(delta)
+    case .channelAdd(let entry): channelAdd(entry)
     }
     return nil
   }
