@@ -662,6 +662,21 @@ its copy; the two are now independent. Rules inherited from that split:
   Support/dj-vevr-se/voices.json`, instrument → [{name, params, useSynth}]) show as chips after
   their instrument ("laser · short zap"); a chip is the same `voiceTweak` (picking the
   instrument first if needed), so sessions replay without the library.
+- **Maze** (Stage visualizer, `StageVisualizer.maze`, picker only: not in `real`, so arrow keys and
+  shuffle skip it): the lead deck's ring nets as a Pac-Man maze. `StageMazeLayout.swift`
+  (`MazeLayout.solve`) folds each ring into a closed serpentine corridor (2, 4, 6… rows; one pellet
+  spacing for all rings, so 16 to 1024 steps fit, least important rings dropped last-resort) and stacks
+  them by register (`MazeRole`: stinger/arp/melody/harmony/bass/hat/snare/kick). `StageMazeModel.swift`
+  makes a `MazeScene` from a `MazeInput` (rings from the panels + `RingShape`, the lead clock's step,
+  the control timeline, Wander's step counter): the token is Pac-Man at `tick - 1 + phase`, nodes
+  behind it this lap are eaten (a pure function of the step), notes are coloured pellets worth
+  10 x velocity (stinger = fruit), muted rings flood blue, the other deck's tokens are ghosts on the
+  shared role's corridor, a Wander move sends a sprinting ghost, a macro or a drop's first two bars
+  turns ghosts blue, READY! / GAME OVER / INSERT COIN follow the transport; score/streak accumulate by
+  steps passed (frame-rate independent), high score = best finished track this run. `StageMazeFont.swift`
+  is the 5x7 pixel font; `StageMazeLayer.swift` paints (Canvas, CRT scanlines + vignette, glow off at
+  perf level 2+). Tests: `StageMazeLayoutTests` and `StageMazeModelTests` (DJCoreTests, pure/injected),
+  `StageMazeRenderTests` (DJViewsTests, PNGs via `DJ_SHOT_DIR`, plus the whole stage over an engine).
 
 ## Loop FX (after effects per clip)
 

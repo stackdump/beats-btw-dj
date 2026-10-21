@@ -50,6 +50,9 @@ public enum StageVisualizer: String, CaseIterable, Sendable {
   case minecraft
   /// "Dig": a tunnel, mined a block every two bars (`StageDigModel`).
   case dig
+  /// "Maze": the playing deck's ring nets as a Pac-Man maze (`StageMazeModel`). Picker only: not
+  /// in `real`, so the arrow keys and the shuffle do not visit it.
+  case maze
   case shuffle
 
   /// The select's option text.
@@ -61,6 +64,7 @@ public enum StageVisualizer: String, CaseIterable, Sendable {
     case .petal: "Petal"
     case .minecraft: "Blocks"
     case .dig: "Dig"
+    case .maze: "Maze"
     case .shuffle: "🔀 Shuffle"
     }
   }
@@ -69,7 +73,7 @@ public enum StageVisualizer: String, CaseIterable, Sendable {
   /// canvas (`viz-solo`) while one is showing.
   public var isSolo: Bool {
     switch self {
-    case .corona, .sonar, .petal, .minecraft, .dig: true
+    case .corona, .sonar, .petal, .minecraft, .dig, .maze: true
     case .constellation, .shuffle: false
     }
   }
