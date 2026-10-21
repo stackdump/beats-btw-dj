@@ -437,7 +437,7 @@
     "centre02",
     "centre03"
    ],
-   "comment": "0x00 browser push [MIXXX] [UNVERIFIED], never captured; bound to wander (on/off on the focus deck). 0x01-0x03 measured = ASSIST/PREP, MASTER, BEATMATCH GUIDE in some order (capture order proves nothing; identify live)"
+   "comment": "0x00 browser push [MIXXX] [UNVERIFIED], never captured; bound to wander (on/off on the focus deck); with a channel tuned the same push is channel mixing on/off (auto-mix on/off, the channel staying tuned; nothing about it was captured on hardware). 0x01-0x03 measured = ASSIST/PREP, MASTER, BEATMATCH GUIDE in some order (capture order proves nothing; identify live)"
   },
   {
    "id": "mixer.browser",
@@ -449,7 +449,7 @@
    "names": [
     "browser"
    ],
-   "comment": "[MIXXX] browser encoder (0xB0 01, relative); never captured. Bound to seedStep: each click moves the playing net (focus deck, else the only one playing; a loop or a song) one seed on or back, recomposed and swapped at the next bar; on a wandering deck it grabs the walk"
+   "comment": "[MIXXX] browser encoder (0xB0 01, relative); never captured. Bound to seedStep: each click moves the playing net (focus deck, else the only one playing; a loop or a song) one seed on or back, recomposed and swapped at the next bar; on a wandering deck it grabs the walk. With a channel tuned it is the dial instead: each click tunes the next / previous channel, taking over at the next phrase boundary and pausing the channel's own moves for a phrase [UNVERIFIED: the unit's encoder direction and click size were never captured]"
   },
   {
    "id": "mixer.shiftBrowser",
@@ -461,7 +461,7 @@
    "names": [
     "browser"
    ],
-   "comment": "[MIXXX] SHIFT + browser encoder (0xB3 01); never captured. Bound to wanderPace: the focus deck's wander pace, 4 / 8 / 16 / 32 bars, one step per click"
+   "comment": "[MIXXX] SHIFT + browser encoder (0xB3 01); never captured. Bound to wanderPace: the focus deck's wander pace, 4 / 8 / 16 / 32 bars, one step per click; with a channel tuned it sets the hand-off length instead, 4 / 8 / 16 / 32 bars, one step per click"
   },
   {
    "id": "mixer.shiftButtons",
@@ -473,7 +473,7 @@
    "names": [
     "browserPush"
    ],
-   "comment": "[MIXXX] SHIFT + browser push (0x93 00); never captured"
+   "comment": "[MIXXX] SHIFT + browser push (0x93 00); never captured. Bound to channelSkip: with a channel tuned, hand off to its next pick now (autoMixNow); with none tuned it does nothing"
   },
   {
    "id": "deckA.shiftFaders",
@@ -1020,8 +1020,7 @@
   {
    "group": "mixer.shiftButtons",
    "index": 0,
-   "action": "unbound",
-   "reason": "[MIXXX] SHIFT + browser push (0x93 00) never captured; no track browser in the app"
+   "action": "channelSkip"
   },
   {
    "group": "deckA.shiftFaders",

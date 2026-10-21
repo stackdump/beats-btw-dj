@@ -130,6 +130,11 @@ public final class SurfaceController {
         guard abs(v - cur) < Self.pickupWindow || crossed else { return .pickup(b) }
       }
       dj.owners[param] = me
+      dj.noteHandsOn(param)
+    }
+    // an FX unit fader is the performer's hand too (the channel leaves the unit alone)
+    if b.action == .fxUnit || b.action == .fxKill || b.action == .fxReset, let d = deck {
+      dj.noteHandsOn("\(d.name).fx")
     }
     switch b.action {
     case .volume: deck?.volume = e.value
@@ -190,6 +195,12 @@ public final class SurfaceController {
       // centred control: 0.5 = no nudge, full travel = ± the tempo-fader range
       dj[dj.focus]?.nudge((e.value - 0.5) * 2 * Deck.pitchRange)
     case .seedStep:
+      // with a channel tuned the wheel is the dial: the next / previous channel, taking over at
+      // the next phrase boundary (the engine pauses the channel's own moves for a phrase)
+      if dj.autoMix.channel.tuned != nil {
+        if e.delta != 0 { dj.channelStep(e.delta) }
+        break
+      }
       // deck-less: the focus deck if it is playing a composed net (loop or song), else the one
       // that is; turning it on a wandering deck grabs the walk (it waits for a quiet phrase)
       let nets = dj.decks.values.filter { $0.playing && $0.mode == .net && $0.currentSpec != nil }
@@ -201,6 +212,14 @@ public final class SurfaceController {
       d.stepSeed(e.delta)
       d.grabWander()
     case .wander:
+      // with a channel tuned the push is channel mixing on / off: auto-mix, the channel staying tuned
+      if dj.autoMix.channel.tuned != nil {
+        guard press else { break }
+        if let i = b.index { flashed[Self.key(b.group, i)] = now }
+        let s = dj.autoMix.settings
+        dj.setAutoMix(on: !s.on, bars: s.bars, every: s.every)
+        break
+      }
       // deck-less: the focus deck's walk on or off (locked with its on-screen button too)
       guard press, let d = dj[dj.focus], d.mode == .net,
         !dj.lockedActions.contains(DJActionKind.lockKey(deck: d.name, .wander))
@@ -208,8 +227,23 @@ public final class SurfaceController {
       if let i = b.index { flashed[Self.key(b.group, i)] = now }
       d.setWander(!d.wander.on)
     case .wanderPace:
+      // with a channel tuned: the hand-off length, 4 / 8 / 16 / 32 bars, one step per click
+      if dj.autoMix.channel.tuned != nil {
+        guard e.delta != 0 else { break }
+        let s = dj.autoMix.settings
+        let lengths = AutoMixSettings.lengths
+        let i = lengths.firstIndex(of: s.bars) ?? 1
+        let bars = lengths[min(lengths.count - 1, max(0, i + e.delta.signum()))]
+        if bars != s.bars { dj.setAutoMix(on: s.on, bars: bars, every: s.every) }
+        break
+      }
       guard e.delta != 0, let d = dj[dj.focus], d.mode == .net else { break }
       d.stepWanderPace(e.delta)
+    case .channelSkip:
+      // SHIFT + the browser push: the channel's next pick now (a phrase boundary at least 4 bars away)
+      guard press, dj.autoMix.channel.tuned != nil else { break }
+      if let i = b.index { flashed[Self.key(b.group, i)] = now }
+      dj.autoMixNow()
     case .autoMix:
       // recorded as the MIDI that pressed it, replayed through the router (as .wander is)
       guard press else { break }
@@ -256,7 +290,8 @@ public final class SurfaceController {
       .sectionPrev, .sectionNext, .rewind:
       kind = .steer
     case .seedStep:
-      guard e.delta != 0 else { return }
+      // with a channel tuned the wheel is the dial (the engine pauses for it)
+      guard e.delta != 0, dj.autoMix.channel.tuned == nil else { return }
       let nets = dj.decks.values.filter { $0.playing && $0.mode == .net && $0.currentSpec != nil }
       let d = nets.first(where: { $0.name == dj.focus }) ?? (nets.count == 1 ? nets.first : nil)
       if let d { dj.noteAutoMixTouch(d.name, .steer) }
@@ -264,6 +299,11 @@ public final class SurfaceController {
     case .nudge:
       guard abs(e.value - 0.5) > 0.02 else { return }
       dj.noteAutoMixTouch(dj.focus, .steer)
+      return
+    case .volume, .filter, .gain, .eqLow, .eqMid, .eqHigh, .pitch, .reverbWet, .reverbSize,
+      .fxUnit, .fxKill, .fxReset, .masterFx:
+      // a hand on a fader, pitch, EQ or FX: only a tuned channel reads it
+      if let d = deck { dj.noteAutoMixTouch(d.name, .expression) }
       return
     default: return
     }
@@ -299,6 +339,7 @@ public final class SurfaceController {
     case .stinger: deck.stinger(b.slot ?? 0)
     case .nextTrack: deck.skipToNextTrack()
     case .sync:
+      dj.noteHandsOn("\(deck.name).pitch")
       if let other = dj.decks.values.sorted(by: { $0.name < $1.name }).first(where: { $0 !== deck })
       {
         deck.sync(to: other, align: b.slot == 1 ? .bar : .beat)

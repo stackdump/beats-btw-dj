@@ -192,8 +192,10 @@ struct SpotView: View {
       ("headphone cue", "🎧"), ("loop record (hold)", "LOOP rec"), (" in/out", ""),
       ("STEMS music (mute group)", "−music"), ("STEMS mic (mute group)", "−lead"),
       ("live keys (focus deck)", "live keys"), ("tempo nudge (focus deck)", "nudge"),
-      ("seed ± (playing net; grabs wander)", "seed ±"), ("stinger ", "sting "),
-      ("wander on/off (focus deck)", "wander"), ("wander pace ± (focus deck)", "pace ±"),
+      ("seed ± (playing net; grabs wander); tuned: channel ±", "seed ± / ch ±"), ("stinger ", "sting "),
+      ("wander on/off (focus deck); tuned: channel mixing", "wander / ch mix"),
+      ("wander pace ± (focus deck); tuned: hand-off bars", "pace ±"),
+      ("channel: skip to the next pick (tuned)", "ch skip"),
     ]
     for (a, b) in swaps { s = s.replacingOccurrences(of: a, with: b) }
     return deck.isEmpty ? s : "\(deck) \(s)"

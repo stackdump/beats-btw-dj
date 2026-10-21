@@ -38,7 +38,7 @@ public enum DJActionKind: String, Codable, Sendable, CaseIterable {
   case rewind  // press: back to the start
   case keys  // note-on/off: play the live voice, scale-locked (focus deck)
   case nudge  // continuous, centred: momentary tempo nudge (focus deck)
-  case seedStep  // relative: the playing net's seed +/- each click, recomposed; grabs wander
+  case seedStep  // relative: the playing net's seed +/- each click, recomposed; grabs wander; with a channel tuned: tune to the next / previous channel
   // The aimed deck: a binding with deck "*" acts on `DJEngine.focus` (the APC as an FX surface)
   case masterFx  // continuous: master-chain FX slider `macro` (lp-freq, hp-freq, crush-bits…)
   case reverbWet, reverbSize  // continuous, per deck: the channel's reverb
@@ -48,8 +48,9 @@ public enum DJActionKind: String, Codable, Sendable, CaseIterable {
   case focusDeck  // press: aim the deck-less ("*") bindings at deck A (`slot` 0) or B (1)
   case regenerate  // press: the deck's next version (new seed, same song settings), at the bar
   case autoNext  // press: toggle the deck's auto-next
-  case wander  // press: wander on/off (focus deck)
-  case wanderPace  // relative: wander's pace 4 → 8 → 16 → 32 bars and back (focus deck)
+  case wander  // press: wander on/off (focus deck); with a channel tuned: channel mixing on/off
+  case wanderPace  // relative: wander's pace 4 → 8 → 16 → 32 bars and back (focus deck); tuned: the hand-off length
+  case channelSkip  // press: with a channel tuned, hand off to its next pick now (`autoMixNow`); else nothing
   case autoMix  // press: auto-mix on/off (deck-less; its length and phrases as set)
   case autoMixNow  // press: auto-mix hands off at the next phrase boundary ≥ 4 bars away
   case unbound  // parked on purpose; see `reason`
