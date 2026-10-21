@@ -745,6 +745,15 @@ public final class Deck: JogClock {
     looping = false
   }
 
+  var transportCheck = TransportReconciler()
+
+  /// Called every display poll: make the audio thread do what `playing` says (net decks only).
+  public func reconcileTransport() {
+    guard mode == .net, wave.isActive else { return }
+    guard let on = transportCheck.step(intended: playing, actual: wave.isPlaying) else { return }
+    if on { wave.play() } else { wave.pause() }
+  }
+
   public func setPlaying(_ on: Bool) {
     playing = on
     if mode == .net {

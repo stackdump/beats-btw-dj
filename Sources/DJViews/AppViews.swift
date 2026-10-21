@@ -501,6 +501,7 @@ public final class AppModel {
     guard let dj else { return }
     serviceSetAuto()  // a running set with auto on hands off by itself (`dj_set auto`)
     serviceChannelPool()  // tracks filed in the tuned channel's set join its pool
+    for d in dj.decks.values { d.reconcileTransport() }  // the button follows what the audio does
     serviceLayers()  // loop layers come in and go out on the deck's bars
     let now = uptime()
     let router = hub?.router ?? injectedRouter
