@@ -98,6 +98,7 @@ extension AppModel {
     let store = takeStore
     let queue = saveQueue
     let sr = dj.sampleRate
+    let compositionsDir = compositionStore.directory
     status = "rewinding to seq \(seq)…"
     let result = try await Task.detached(priority: .userInitiated) {
       let c = try Journal.read(file)
@@ -105,6 +106,10 @@ extension AppModel {
         c, toSeq: seq, playheads: true, samples: { samples[$0] },
         clips: { id in
           known[id] ?? store.flatMap { s in queue.sync { s.removedClip(id, sampleRate: sr) } }
+        },
+        // a channel's pool picks play the saved compositions they named
+        compositions: { id in
+          try? CompositionStore(directory: compositionsDir).envelope(matching: id).envelope
         })
     }.value
     // the app moved on while it replayed (stopped, another journal)

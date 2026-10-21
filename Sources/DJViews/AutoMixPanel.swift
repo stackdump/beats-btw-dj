@@ -28,6 +28,24 @@ struct AutoMixDisplay: Equatable {
   var handingOff: Bool { [.preparing, .armed, .mixing].contains(phase) }
 }
 
+/// The channel strip as the mixer's foot shows it (Channels.swift): which station, what is next.
+struct ChannelDisplay: Equatable {
+  var name: String?
+  var pending: String?
+  var line = "no channel tuned"
+  var mixing = false
+
+  init() {}
+
+  init(_ dj: DJEngine) {
+    let c = dj.autoMix.channel
+    name = c.tuned?.name
+    pending = c.pending?.channel.name
+    mixing = dj.autoMix.settings.on
+    line = dj.channelStatus
+  }
+}
+
 /// AUTO, Mix now, the hand-off length, how long a track plays, and one status line, under the
 /// crossfader. Everything goes through `AppModel` (recorded pokes); the hand-offs themselves are
 /// derived and never recorded.
@@ -67,6 +85,7 @@ struct AutoMixPanel: View {
       .help("How long a track plays: a song to its outro (a loop 8 phrases), or 4 / 8 / 16 phrases")
       Text(a.status).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
         .fixedSize(horizontal: false, vertical: true)
+      ChannelStrip(model: model)
     }
     .onAppear { pulse = false }
     .onChange(of: a.handingOff) { _, on in
@@ -76,5 +95,37 @@ struct AutoMixPanel: View {
         pulse = false
       }
     }
+  }
+}
+
+/// The channel strip, beside AUTO: the tuned channel's name between prev / next (the dial), what
+/// plays next and from where ("B: trance · seed 512 · ready"). While a channel is tuned the
+/// controller's browser wheel is this dial, its push is mixing on / off, SHIFT + wheel the
+/// hand-off length, SHIFT + push skip.
+struct ChannelStrip: View {
+  let model: AppModel
+
+  var body: some View {
+    let c = model.channel
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 4) {
+        Button("◀") { model.channelStep(-1) }
+          .controlSize(.small).help("Tune to the previous channel (at the next phrase)")
+        Text(c.name ?? "no channel")
+          .font(.caption.weight(.semibold)).lineLimit(1)
+          .foregroundStyle(c.name == nil ? .secondary : .primary)
+          .frame(maxWidth: .infinity, alignment: .center)
+        Button("▶") { model.channelStep(1) }
+          .controlSize(.small).help("Tune to the next channel (at the next phrase)")
+        if c.name != nil {
+          Button("Skip") { model.autoMixNow() }
+            .controlSize(.small).disabled(!c.mixing)
+            .help("Hand off to the channel's next pick at the next phrase boundary")
+        }
+      }
+      Text(c.line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .help("Channels: dj_channel defines them. Controller: wheel tunes, push toggles mixing")
   }
 }

@@ -138,6 +138,8 @@ public final class AppModel {
   var crossfader = 0.5
   /// The two-deck autopilot as the mixer's foot shows it (AutoMix.swift), refreshed by `poll`.
   var autoMix = AutoMixDisplay()
+  /// The tuned channel as the strip beside AUTO shows it (Channels.swift), refreshed by `poll`.
+  var channel = ChannelDisplay()
   /// Auto-mix's length and phrases, remembered across launches (on is not: an autopilot never
   /// starts itself).
   static let autoMixBarsKey = "autoMix.bars"
@@ -250,6 +252,9 @@ public final class AppModel {
   @ObservationIgnored let compositionStore: CompositionStore
   /// Named sets of compositions on an energy curve (`dj_set`), and the one now running.
   @ObservationIgnored let setStore: SetStore
+  /// Channels (`dj_channel`): saved kinds of music the engine mixes continuously.
+  @ObservationIgnored let channelStore: ChannelStore
+  @ObservationIgnored var channelPoolCheckedAt = 0.0
   @ObservationIgnored var setRun: SetRun?
   @ObservationIgnored var setAutoCheckedAt = 0.0
   /// Loop layers a raw track brings in (`LayerRunner`): one plan per deck, checked a few times a second.
@@ -345,10 +350,11 @@ public final class AppModel {
     loops: StockLoopLibrary = StockLoopLibrary(), takes: LoopLibrary? = nil,
     voices: VoiceVariationStore = VoiceVariationStore(), notes: NotesStore = NotesStore(),
     journal: URL? = nil, compositions: CompositionStore = CompositionStore(),
-    sets: SetStore = SetStore()
+    sets: SetStore = SetStore(), channels: ChannelStore = ChannelStore()
   ) {
     compositionStore = compositions
     setStore = sets
+    channelStore = channels
     notesStore = notes
     journalDir = journal
     self.notes = notes.list()
@@ -379,6 +385,7 @@ public final class AppModel {
       scopeHub = ScopeHub(engine: injected, perf: injectedPerf ?? PerfMonitor())
       stageModel = scopeHub.map { StageModel(hub: $0) }
       injectedRouter = ControllerRouter(engine: injected)
+      installChannelHooks(injected)
       status = "\(Int(injected.sampleRate)) Hz"
       restoreLocks(injected)
       restoreLoops(injected)
@@ -404,6 +411,7 @@ public final class AppModel {
       }
       loopFollow = dj.loopFollow
       dj.master = master
+      installChannelHooks(dj)
       openJournal(dj, in: journalDir ?? Journal.defaultDirectory)
       try dj.start()
       let hub = ControllerHub(engine: dj)
@@ -492,6 +500,7 @@ public final class AppModel {
   public func poll() {
     guard let dj else { return }
     serviceSetAuto()  // a running set with auto on hands off by itself (`dj_set auto`)
+    serviceChannelPool()  // tracks filed in the tuned channel's set join its pool
     serviceLayers()  // loop layers come in and go out on the deck's bars
     let now = uptime()
     let router = hub?.router ?? injectedRouter
@@ -503,6 +512,8 @@ public final class AppModel {
     crossfader = dj.crossfader
     let am = AutoMixDisplay(dj)
     if am != autoMix { autoMix = am }
+    let ch = ChannelDisplay(dj)
+    if ch != channel { channel = ch }
     master = dj.master
     headphoneMix = dj.headphoneMix
     headphoneLevel = dj.headphoneLevel
@@ -1382,6 +1393,9 @@ public final class AppModel {
   }
 
   /// Hand off at the next phrase boundary at least 4 bars away.
+  /// The dial: the next (1) or previous (-1) channel in the store, at the next phrase boundary.
+  func channelStep(_ delta: Int) { dj?.perform(.channelStep(delta: delta)) }
+
   func autoMixNow() {
     dj?.perform(.autoMixNow)
     poll()

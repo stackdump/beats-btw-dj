@@ -117,3 +117,10 @@ func waitUntil(_ timeout: Double = 8, _ cond: @MainActor () -> Bool) async -> Bo
   while !cond(), Date() < end { try? await Task.sleep(for: .milliseconds(25)) }
   return cond()
 }
+
+/// A channel store in a fresh temporary folder.
+func temporaryChannels() -> ChannelStore {
+  ChannelStore(
+    directory: FileManager.default.temporaryDirectory
+      .appendingPathComponent("channels-\(UUID().uuidString)", isDirectory: true))
+}

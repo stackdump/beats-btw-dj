@@ -39,6 +39,9 @@ extension AppModel {
     case "palettes":
       return controlPalettes(deck: p["deck"]?.string)
 
+    case "channel":
+      return try controlChannel(p)
+
     case "perform":
       guard let a = p["action"], let action = DeckAction(json: a) else {
         throw ControlRequestError.bad(
@@ -58,6 +61,16 @@ extension AppModel {
       // auto-mix: only the lengths and phrases the app offers; the defer is the engine's own
       if case .autoMixDefer = action {
         throw ControlRequestError.bad("autoMixDefer is recorded by the app itself, not performed")
+      }
+      if case .channelAdd = action {
+        throw ControlRequestError.bad("use dj_channel add (it files the track in the channel's set too)")
+      }
+      // a channel is named by its id: the app resolves it to the whole definition and the pool, so
+      // the recorded poke needs neither file
+      if a["op"]?.string == "tune" {
+        try tuneFromControl(a["channel"])
+        poll()
+        return controlState()
       }
       if case .autoMix = action {
         if let bars = a["bars"], !AutoMixSettings.lengths.contains(bars.int ?? -1) {
@@ -834,6 +847,7 @@ extension AppModel {
       JSONObject(decks.keys.sorted().compactMap { n in deckJSON(n).map { (n, $0) } }))
     o["crossfader"] = .number(crossfader)
     o["autoMix"] = engine?.autoMixJSON ?? .null
+    o["channel"] = engine?.channelJSON ?? .null
     o["master"] = .number(master)
     o["focus"] = .string(engine?.focus ?? "A")
     o["fxUnit"] = fxUnitJSON()
